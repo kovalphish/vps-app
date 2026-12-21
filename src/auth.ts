@@ -22,7 +22,7 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 export function getAdminPassword(): string {
-  return process.env.ADMIN_PASSWORD || '';
+  return (process.env.ADMIN_PASSWORD || '').trim();
 }
 
 export function getAdminUsername(): string {
@@ -55,7 +55,7 @@ export function createSessionCookie(username: string, isHttps: boolean): string 
     `${COOKIE_NAME}=${value}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Strict',
+    'SameSite=Lax',
     `Max-Age=${SESSION_TTL_SECONDS}`,
   ];
   if (isHttps) parts.push('Secure');

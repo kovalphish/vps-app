@@ -254,6 +254,25 @@ export function renderFriendPage(params: {
     font-size: 14px;
   }
 
+  .wait-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .mini-spin {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--card-2);
+    border-top-color: var(--blue);
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
   .qr-card {
     display: flex;
     flex-direction: column;
@@ -365,7 +384,8 @@ export function renderFriendPage(params: {
             isSuspended && claimCode
               ? `Подписка ожидает активации. Назовите владельцу ваш код <strong>${esc(claimCode)}</strong> после оплаты.`
               : `Подписка неактивна (${statusText.toLowerCase()}). Обратитесь к владельцу для активации.`
-          }</div>`
+          }</div>
+          <div class="wait-row"><span class="mini-spin"></span><span>Как только доступ включат, кнопка подключения появится сама</span></div>`
         : `<div class="actions">
       <a class="btn btn-primary" href="${esc(happLink)}">Открыть в Happ</a>
       <div class="row-2">
@@ -403,6 +423,8 @@ export function renderFriendPage(params: {
 <div class="toast" id="toast">Ссылка скопирована</div>
 <script>
   const subUrl = ${JSON.stringify(subUrl)};
+  const subToken = ${JSON.stringify(user.token)};
+  const isActiveNow = ${JSON.stringify(isActive)};
   const claimCodeVal = ${JSON.stringify(claimCode)};
   const btn = document.getElementById('copyBtn');
   const codeBtn = document.getElementById('copyCodeBtn');
@@ -421,6 +443,19 @@ export function renderFriendPage(params: {
 
   if (btn) btn.addEventListener('click', () => doCopy(subUrl, 'Ссылка скопирована'));
   if (codeBtn && claimCodeVal) codeBtn.addEventListener('click', () => doCopy(claimCodeVal, 'Код ' + claimCodeVal + ' скопирован'));
+
+  // Auto-refresh page as soon as admin enables access (no manual F5 needed)
+  if (!isActiveNow) {
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch('/api/sub/' + encodeURIComponent(subToken) + '/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.active) location.reload();
+      } catch {}
+    }, 3000);
+  }
 </script>
 </body>
 </html>`;

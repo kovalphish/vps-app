@@ -876,7 +876,7 @@ async function api(path, opts = {}) {
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
     ...opts,
   });
-  if (res.status === 401) {
+  if (res.status === 401 && path !== '/api/admin/login') {
     showLogin();
     throw new Error('Требуется вход');
   }

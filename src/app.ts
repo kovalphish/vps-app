@@ -939,6 +939,23 @@ export async function handleRequest(request: Request): Promise<Response> {
     return handleSubscription(request, url, subMatch[1]);
   }
 
+  // Lightweight status polling endpoint for friend page auto-unlock
+  const subStatusMatch = path.match(
+    /^\/api\/sub\/([A-Za-z0-9_-]{6,128})\/status\/?$/
+  );
+  if (subStatusMatch && request.method === 'GET') {
+    const u = await getUserByToken(subStatusMatch[1]);
+    if (!u) return jsonResp({ found: false, active: false }, 404);
+    const expired = u.expires_at !== null && u.expires_at <= nowSec();
+    const active = u.status === 'active' && !expired;
+    return jsonResp({
+      found: true,
+      active,
+      status: u.status,
+      is_expired: expired,
+    });
+  }
+
   // Shared invite link: /join/:code or /i/:code
   const joinMatch = path.match(/^\/(?:join|i)\/([A-Za-z0-9_-]{3,64})\/?$/);
   if (joinMatch && (request.method === 'GET' || request.method === 'HEAD')) {
