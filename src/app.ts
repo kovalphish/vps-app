@@ -599,13 +599,52 @@ async function handleAdminApi(request: Request, url: URL): Promise<Response> {
     const [users, settings, logs, invites] = await Promise.all([
       listUsersWithDevices(),
       getSettings(),
-      listAccessLogs(100),
+      listAccessLogs(150),
       listInviteLinks(),
     ]);
+
+    const blockedByUser = new Map<
+      number,
+      { count: number; latest: (typeof logs)[number] }
+    >();
+    for (const l of logs) {
+      if (l.outcome !== 'device_limit' || !l.user_id) continue;
+      const cur = blockedByUser.get(l.user_id);
+      if (!cur) {
+        blockedByUser.set(l.user_id, { count: 1, latest: l });
+      } else {
+        cur.count += 1;
+      }
+    }
+
+    const enrichedUsers = users.map((u) => {
+      const fromLogs = blockedByUser.get(u.id);
+      if (!fromLogs) return u;
+      const recorded = u.blocked_attempts || 0;
+      if (recorded >= fromLogs.count && u.last_blocked_info) return u;
+      const latest = fromLogs.latest;
+      const detail =
+        u.last_blocked_info ||
+        [
+          latest.device_info || 'Неизвестное устр.',
+          latest.ip ? `IP: ${latest.ip}` : '',
+          latest.geo ? `(${latest.geo})` : '',
+          latest.hwid ? `HWID: ${latest.hwid.slice(0, 12)}…` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      return {
+        ...u,
+        blocked_attempts: Math.max(recorded, fromLogs.count),
+        last_blocked_info: detail,
+        last_blocked_at: u.last_blocked_at || latest.created_at,
+      };
+    });
+
     return jsonResp({
-      users,
+      users: enrichedUsers,
       settings,
-      logs,
+      logs: logs.slice(0, 100),
       invites,
       storageMode: getStorageMode(),
     });
