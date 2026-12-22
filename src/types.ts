@@ -55,6 +55,9 @@ export interface UserRow {
   last_ip: string;
   last_geo?: string;
   request_count: number;
+  blocked_attempts?: number;
+  last_blocked_info?: string;
+  last_blocked_at?: number;
 }
 
 export interface DeviceRow {
