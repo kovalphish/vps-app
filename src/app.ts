@@ -220,17 +220,33 @@ async function serveSubscriptionForUser(params: {
       geo: tel.geo,
     });
     if (!check.allowed) {
-      await recordAccessLog({
-        user_id: user.id,
-        user_name: user.name,
-        token: user.token,
-        outcome: 'device_limit',
-        hwid: tel.hwid,
-        device_info: tel.deviceInfo,
-        user_agent: tel.ua,
-        ip: tel.ip,
-        geo: tel.geo,
-      });
+      const blockedDetail = [
+        tel.deviceInfo || 'Неизвестное устр.',
+        tel.ip ? `IP: ${tel.ip}` : '',
+        tel.geo ? `(${tel.geo})` : '',
+        `HWID: ${tel.hwid.slice(0, 12)}…`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+      await Promise.all([
+        updateUser(user.id, {
+          blocked_attempts: (user.blocked_attempts || 0) + 1,
+          last_blocked_info: blockedDetail,
+          last_blocked_at: now,
+        }),
+        recordAccessLog({
+          user_id: user.id,
+          user_name: user.name,
+          token: user.token,
+          outcome: 'device_limit',
+          hwid: tel.hwid,
+          device_info: tel.deviceInfo,
+          user_agent: tel.ua,
+          ip: tel.ip,
+          geo: tel.geo,
+        }),
+      ]);
       if (settings.wipe_on_revoke) {
         return buildNoticeSubscriptionResponse(
           settings,
@@ -894,9 +910,15 @@ async function handleAdminApi(request: Request, url: URL): Promise<Response> {
   if (path === '/api/admin/upstream/test' && method === 'POST') {
     const body = (await request.json().catch(() => ({}))) as {
       upstream_url?: string;
+      upstream_user_agent?: string;
     };
     const settings = await getSettings();
     const testUrl = (body.upstream_url || settings.upstream_url || '').trim();
+    const testUa = (
+      body.upstream_user_agent ||
+      settings.upstream_user_agent ||
+      'Happ/2.0'
+    ).trim();
     if (!testUrl || !/^https?:\/\//i.test(testUrl)) {
       return jsonResp(
         { error: 'Сначала вставьте корректную http/https ссылку Alius' },
@@ -905,7 +927,12 @@ async function handleAdminApi(request: Request, url: URL): Promise<Response> {
     }
     try {
       const res = await fetchUpstreamSubscription(
-        { ...settings, upstream_url: testUrl, cache_ttl_seconds: 0 },
+        {
+          ...settings,
+          upstream_url: testUrl,
+          upstream_user_agent: testUa,
+          cache_ttl_seconds: 0,
+        },
         true
       );
       return jsonResp({
