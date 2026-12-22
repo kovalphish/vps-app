@@ -122,8 +122,11 @@ export function renderAdminPage(brandName: string): string {
     border-radius: 999px;
     padding: 4px;
     overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     max-width: 100%;
   }
+  .segmented::-webkit-scrollbar { display: none; }
   .tab {
     background: transparent;
     color: var(--muted);
@@ -166,9 +169,41 @@ export function renderAdminPage(brandName: string): string {
     margin-bottom: 24px;
   }
   @media (max-width: 860px) {
-    .metrics { grid-template-columns: repeat(2, 1fr); }
-    .topbar-inner { padding: 10px 14px; }
-    .main { padding: 18px 14px 56px; }
+    .topbar-inner { padding: 10px 14px; gap: 10px; }
+    .brand-row { order: 1; }
+    .top-actions { order: 2; margin-left: auto; }
+    .segmented { order: 3; width: 100%; }
+    .main { padding: 16px 12px 56px; }
+    .metrics { grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 18px; }
+    .metric { padding: 14px; border-radius: 16px; }
+    .metric-v { font-size: 22px; }
+    .metric:last-child {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+    }
+    .metric:last-child .metric-v.status-v { margin-top: 0; }
+  }
+  @media (max-width: 600px) {
+    .rcard { padding: 15px; border-radius: 18px; }
+    .info-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .info-tile { padding: 9px 11px; border-radius: 12px; }
+    .info-v { font-size: 12px; }
+    .link-str { min-width: 120px; font-size: 12px; }
+    .toolbar .input, .toolbar .select { max-width: none !important; }
+    .toolbar .btn-primary { width: 100%; }
+  }
+  .blocked-alert {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255, 69, 58, 0.12);
+    border: 1px solid rgba(255, 69, 58, 0.28);
+    color: #FF8A80;
+    font-size: 12.5px;
+    line-height: 1.4;
   }
   .metric {
     background: var(--surface);
@@ -234,6 +269,7 @@ export function renderAdminPage(brandName: string): string {
     transition: border-color 0.2s, background 0.2s;
   }
   .input:focus, .select:focus { border-color: var(--blue); background: #24272D; }
+  .masked { -webkit-text-security: disc; }
   .field { margin-bottom: 14px; }
   .field label { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
   .hint { font-size: 12px; color: var(--dim); margin-top: 5px; }
@@ -554,9 +590,10 @@ export function renderAdminPage(brandName: string): string {
       <div class="toolbar">
         <div class="toolbar-left">
           <input class="input" id="searchInput" placeholder="Поиск по имени, заметке, модели, HWID..." style="max-width:340px;" />
-          <select class="select" id="statusFilter" style="max-width:170px;">
+          <select class="select" id="statusFilter" style="max-width:210px;">
             <option value="all">Все статусы</option>
             <option value="active">Активные</option>
+            <option value="blocked">Попытки доп. устр.</option>
             <option value="expired">Истёкшие</option>
             <option value="suspended">Отключённые</option>
           </select>
@@ -590,12 +627,12 @@ export function renderAdminPage(brandName: string): string {
 
     <!-- TAB: SETTINGS -->
     <section id="tab-settings" class="hidden">
-      <form id="settingsForm" class="rcard">
+      <form id="settingsForm" class="rcard" autocomplete="off">
         <h2 class="sec-title">Основная подписка Alius</h2>
         <div class="field">
           <label>Единая ссылка Alius (скрыта от всех друзей)</label>
           <div style="display:flex;gap:8px;">
-            <input class="input mono" id="setUpstreamUrl" type="password" placeholder="https://..." autocomplete="off" />
+            <input class="input mono masked" id="setUpstreamUrl" type="text" placeholder="https://..." autocomplete="off" />
             <button type="button" class="btn" id="btnToggleUrl">Показать</button>
           </div>
           <div class="hint">При смене ссылки в Alius вставьте новую здесь — все активные друзья обновятся сами.</div>
@@ -690,7 +727,13 @@ export function renderAdminPage(brandName: string): string {
     <!-- TAB: LOGS -->
     <section id="tab-logs" class="hidden">
       <div class="toolbar">
-        <div style="font-size:13.5px;color:var(--muted);">Последние 100 обращений</div>
+        <div class="toolbar-left">
+          <select class="select" id="logFilter" style="max-width:240px;">
+            <option value="all">Все события (до 100)</option>
+            <option value="device_limit">Только попытки доп. устройств</option>
+            <option value="errors">Только отказы и ошибки</option>
+          </select>
+        </div>
         <button class="btn btn-sm" id="btnReloadLogs">Обновить</button>
       </div>
       <div class="table-card table-wrap">
@@ -961,6 +1004,7 @@ function renderUsers() {
       if (!hay.includes(q)) return false;
     }
     if (filter === 'active') return u.status === 'active' && !u.is_expired;
+    if (filter === 'blocked') return (u.blocked_attempts || 0) > 0;
     if (filter === 'expired') return u.is_expired;
     if (filter === 'suspended') return u.status !== 'active';
     return true;
@@ -1027,6 +1071,7 @@ function renderUsers() {
             <div class="card-title-row">
               <span>\${esc(u.name)}</span>
               \${statusPill}
+              \${(u.blocked_attempts || 0) > 0 ? '<span class="pill pill-bad">⚠ ' + u.blocked_attempts + ' доп. устр.</span>' : ''}
               \${u.claim_code ? '<span class="pill mono">#' + esc(u.claim_code) + '</span>' : ''}
               \${u.invite_label ? '<span class="pill pill-blue">' + esc(u.invite_label) + '</span>' : ''}
               \${u.traffic_limit_gb > 0 ? '<span class="pill num">' + u.traffic_limit_gb + ' ГБ</span>' : ''}
@@ -1039,9 +1084,15 @@ function renderUsers() {
 
         <div class="meta-row num">
           <span>До: <b>\${fmtDate(u.expires_at)}</b></span>
-          <span>Запросов: <b>\${u.request_count}</b></span>
+          <span>Попыток доп. устр.: <b style="\${(u.blocked_attempts || 0) > 0 ? 'color:#FF6961' : ''}">\${u.blocked_attempts || 0}</b></span>
           <span>Последний визит: <b>\${u.last_seen_at ? fmtDate(u.last_seen_at) : 'нет'}</b></span>
         </div>
+
+        \${(u.blocked_attempts || 0) > 0 && u.last_blocked_info ? \`
+          <div class="blocked-alert">
+            <strong>Попытка лишнего устройства:</strong> \${esc(u.last_blocked_info)}\${u.last_blocked_at ? ' · ' + fmtDate(u.last_blocked_at) : ''}
+          </div>
+        \` : ''}
 
         \${latestTile}
 
@@ -1203,12 +1254,18 @@ function renderLogs() {
     not_found: ['Не найден', 'pill-bad'],
     upstream_error: ['Ошибка Alius', 'pill-bad'],
   };
+  const filter = document.getElementById('logFilter').value;
+  const rows = state.logs.filter(l => {
+    if (filter === 'device_limit') return l.outcome === 'device_limit';
+    if (filter === 'errors') return l.outcome !== 'ok' && l.outcome !== 'invite_claimed';
+    return true;
+  });
   const body = document.getElementById('logsBody');
-  if (!state.logs.length) {
+  if (!rows.length) {
     body.innerHTML = '<tr><td colspan="6" class="empty">Записей пока нет</td></tr>';
     return;
   }
-  body.innerHTML = state.logs.map(l => {
+  body.innerHTML = rows.map(l => {
     const [label, cls] = mapOutcome[l.outcome] || [l.outcome, ''];
     return \`<tr>
       <td class="num" style="white-space:nowrap;color:var(--muted);">\${fmtDate(l.created_at)}</td>
@@ -1412,9 +1469,8 @@ document.getElementById('userForm').addEventListener('submit', async (e) => {
 
 document.getElementById('btnToggleUrl').addEventListener('click', (e) => {
   const inp = document.getElementById('setUpstreamUrl');
-  const isPass = inp.type === 'password';
-  inp.type = isPass ? 'text' : 'password';
-  e.currentTarget.textContent = isPass ? 'Скрыть' : 'Показать';
+  const isMasked = inp.classList.toggle('masked');
+  e.currentTarget.textContent = isMasked ? 'Показать' : 'Скрыть';
 });
 
 document.getElementById('settingsForm').addEventListener('submit', async (e) => {
@@ -1449,7 +1505,10 @@ document.getElementById('btnTestUpstream').addEventListener('click', async () =>
   try {
     const res = await api('/api/admin/upstream/test', {
       method: 'POST',
-      body: JSON.stringify({ upstream_url: document.getElementById('setUpstreamUrl').value.trim() }),
+      body: JSON.stringify({
+        upstream_url: document.getElementById('setUpstreamUrl').value.trim(),
+        upstream_user_agent: document.getElementById('setUpstreamUa').value.trim() || 'Happ/2.0',
+      }),
     });
     let trafficText = 'трафик в заголовках не передан';
     if (res.traffic && res.traffic.total > 0) {
@@ -1482,6 +1541,7 @@ document.querySelectorAll('#navTabs .tab').forEach(tab => {
 document.getElementById('searchInput').addEventListener('input', renderUsers);
 document.getElementById('statusFilter').addEventListener('change', renderUsers);
 document.getElementById('deviceSearch').addEventListener('input', renderAllDevices);
+document.getElementById('logFilter').addEventListener('change', renderLogs);
 document.getElementById('btnRefresh').addEventListener('click', () => loadDashboard().then(() => toast('Обновлено')));
 document.getElementById('btnReloadLogs').addEventListener('click', () => loadDashboard().then(() => toast('Журнал обновлён')));
 
